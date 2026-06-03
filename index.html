@@ -2,10 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="https://base44.com/logo_v2.svg" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="manifest" href="/manifest.json" />
-    <title>Base44 APP</title>
+    <title>Goldwing OMR Scanner</title>
+    <script>
+      function onOpenCvReady() {
+        window.cvReady = true;
+        console.log("OpenCV.js ready");
+      }
+      function onOpenCvError() {
+        window.cvReady = false;
+        console.error("OpenCV.js failed to load");
+      }
+    </script>
+    <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady()" onerror="onOpenCvError()"></script>
   </head>
   <body>
     <div id="root"></div>
@@ -23,7 +33,6 @@
         });
       }
     </script>
-    <script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

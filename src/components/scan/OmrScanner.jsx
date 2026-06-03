@@ -9,13 +9,9 @@ import { useMarkerDetect } from "@/hooks/useMarkerDetect";
 import MarkerOverlay from "./MarkerOverlay";
 import ResultView from "./ResultView";
 
-// Ngrok URL (.env dan o'qiladi) yoki local proxy fallback
-const API_BASE = import.meta.env.VITE_OMR_API_URL || "";
-
 /**
- * OMR Scanner component.
- * Uses useCamera + useMarkerDetect hooks.
- * Sends image to backend for processing, falls back to client-side OpenCV.js.
+ * OMR Scanner component — pure client-side OpenCV.js processing.
+ * No backend required.
  *
  * Props:
  *   test: { subjects: [...] } — test configuration
@@ -40,7 +36,6 @@ export default function OmrScanner({ test, onScanned }) {
 
   const handleStartCamera = async () => {
     await startCamera();
-    // Detection starts after camera is ready — use setTimeout to let videoRef populate
     setTimeout(() => {
       if (autoScanMode && videoRef.current && canvasRef.current && cvReady) {
         startDetection(videoRef.current, canvasRef.current, onCornersConfirmed);
@@ -53,7 +48,7 @@ export default function OmrScanner({ test, onScanned }) {
     stopCamera();
   };
 
-  // Capture frame and send to backend (primary) or client-side fallback
+  // Capture frame and process with OpenCV.js
   const captureAndProcess = useCallback(async () => {
     if (!test?.subjects) return;
 
@@ -67,63 +62,22 @@ export default function OmrScanner({ test, onScanned }) {
     }
 
     setPreviewImage(captured.dataUrl);
-
-    // 1) Primary: send to backend
-    try {
-      setScanProgress("Serverda OMR ishlanmoqda...");
-
-      const formData = new FormData();
-      formData.append("image", captured.blob, "omr.jpg");
-      formData.append("subjects", JSON.stringify(test.subjects || []));
-
-      const res = await fetch(`${API_BASE}/api/omr/process`, {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "Server xatolik");
-
-      const answersObj = data.answers || {};
-      const confidenceRatio = typeof data.confidence === "number" ? data.confidence : 0;
-      const confidence = confidenceRatio > 0.8 ? "high" : confidenceRatio > 0.5 ? "medium" : "low";
-
-      if (data.preview) setPreviewImage(data.preview);
-
-      onScanned({
-        answers: answersObj,
-        student_name: "",
-        roll_number: "",
-        class_name: "",
-        confidence,
-      });
-
-      setScanResult(data);
-      setScanProgress("");
-      toast.success(`Skanerlash tugadi! ${data.totalDetected || 0} javob aniqlandi.`);
-      setScanning(false);
-      return;
-    } catch (err) {
-      console.error("Server OMR error:", err);
-      toast.error("Server OMR ishlamadi. Client fallback.");
-    }
-
-    // 2) Fallback: client-side OpenCV.js
-    await clientSideFallback(captured.dataUrl);
+    await processWithOpenCV(captured.dataUrl);
   }, [test, onScanned, captureFrame]);
 
-  // Client-side OpenCV.js fallback
-  const clientSideFallback = async (dataUrl) => {
+  // Client-side OpenCV.js processing
+  const processWithOpenCV = async (dataUrl) => {
     setScanProgress("OpenCV yuklanmoqda...");
     let cv = window.cv;
     if (!cv) {
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 20; i++) {
         await new Promise((r) => setTimeout(r, 500));
         if (window.cv) { cv = window.cv; break; }
       }
       if (!cv) {
-        toast.error("OpenCV yuklanmadi.");
+        toast.error("OpenCV.js yuklanmadi. Sahifani yangilang.");
         setScanning(false);
+        setScanProgress("");
         return;
       }
     }
@@ -149,7 +103,7 @@ export default function OmrScanner({ test, onScanned }) {
 
       if (corners.length < 4) {
         src.delete(); gray.delete();
-        toast.error("4 ta burchak markeri topilmadi.");
+        toast.error("4 ta burchak markeri topilmadi. OMR varaqni to'g'ri ko'rsating.");
         setScanning(false);
         setScanProgress("");
         return;
@@ -192,7 +146,7 @@ export default function OmrScanner({ test, onScanned }) {
     if (!hasCamera) handleStartCamera();
   };
 
-  // === Client-side OpenCV algorithms (fallback) ===
+  // === Client-side OpenCV algorithms ===
 
   function findCorners(grayMat, cv) {
     const blurred = new cv.Mat();
